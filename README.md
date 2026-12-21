@@ -168,6 +168,7 @@ Storage systems define shared storage resources (e.g., parallel filesystems):
 |-------|------|-------------|
 | `name` | string | Storage system name (generates `{name}_server`, `{name}_storage`, `{name}_disk`) |
 | `server_speed` | string | Compute speed of the storage server |
+| `server_memory_gb` | integer | Memory of the storage server in GB (optional, see [Host memory](#host-memory)) |
 | `type` | string | Storage type: `"JBOD"` or `"OneDisk"` |
 | `disk_count` | integer | Number of disks in the storage system |
 | `read_bandwidth` | string | Disk read bandwidth |
@@ -219,6 +220,7 @@ Node-local storage is always of type `OneDisk`.
 | `node` | object | Node configuration (see below) |
 | `backbone.bandwidth` | string | Backbone link bandwidth |
 | `backbone.latency` | string | Backbone link latency (optional, defaults to "0s") |
+| `properties` | object | String key/value pairs set as properties of the cluster zone (optional) |
 
 **Node Configuration:**
 
@@ -226,6 +228,7 @@ Node-local storage is always of type `OneDisk`.
 |-------|------|-------------|
 | `speed` | string | Compute speed per node |
 | `cores` | integer | Number of cores per node |
+| `memory_gb` | integer | Memory per node in GB (optional, see [Host memory](#host-memory)) |
 | `private_link.bandwidth` | string | Node-to-backbone link bandwidth |
 | `private_link.latency` | string | Node-to-backbone link latency (optional, defaults to "0s") |
 | `private_link.sharing_policy` | string | Sharing policy (optional) |
@@ -234,6 +237,18 @@ Node-local storage is always of type `OneDisk`.
 | `storage` | object | Optional local storage per node |
 
 Host names are generated as: `{prefix}{index}{suffix}` (e.g., `node-0.cluster`, `node-1.cluster`, ...)
+
+### Host memory
+
+`node.memory_gb` (cluster nodes) and `server_memory_gb` (storage servers) are optional positive integers. When
+present, each host gets a `mem` property, e.g. `"256GB"`, which WRENCH reads as the host's RAM capacity. Hosts
+without a value get no `mem` property.
+
+### Cluster properties
+
+`properties` is an optional object whose values must all be strings, e.g.
+`{"memory_amount_in_gb": "256", "site": "ATLA"}`. Each pair is set as a property of the cluster zone, where a
+simulator can read it with `NetZone::get_property()`.
 
 ### Links
 
@@ -322,6 +337,12 @@ Routes connecting facilities or linking facilities to shared storage:
 ```
 
 The `src` and `dst` fields reference facility names or storage system names. Each facility automatically gets a gateway router to enable inter-facility routing.
+
+### Name checks
+
+Every zone, link, storage system, or cluster named in a route or a filesystem must be defined in the configuration.
+Loading stops with an `std::invalid_argument` naming the unknown element (e.g. `Unknown link: 'dc1-to-dc3'`), as it
+does for a non-integer `memory_gb` or a non-string property value.
 
 ### Filesystems
 

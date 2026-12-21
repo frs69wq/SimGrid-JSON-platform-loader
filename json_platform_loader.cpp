@@ -7,7 +7,10 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <map>
+#include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -48,6 +51,51 @@ std::map<std::string, std::shared_ptr<sgfs::Storage>> storage_map;
 std::map<std::string, sg4::NetZone*> zone_map;
 std::map<std::string, const sg4::Link*> link_map;
 
+// Look up a named element and fail with a clear message when the name is unknown (operator[] would silently insert
+// a null pointer, which only surfaces later as a crash or a wrong route).
+template <typename T>
+const T& lookup(const std::map<std::string, T>& map, const std::string& name, const std::string& kind)
+{
+  const auto it = map.find(name);
+  if (it == map.end())
+    throw std::invalid_argument("Unknown " + kind + ": '" + name + "'");
+  return it->second;
+}
+
+// Optional memory size, as a positive integer number of GB
+std::optional<int> get_memory_gb(const json& config, const std::string& key, const std::string& context)
+{
+  if (!config.contains(key))
+    return std::nullopt;
+  const auto& value = config.at(key);
+  if (!value.is_number_integer() || value.get<long long>() <= 0 ||
+      value.get<long long>() > std::numeric_limits<int>::max())
+    throw std::invalid_argument(context + "." + key + " must be a positive integer (GB)");
+  return value.get<int>();
+}
+
+// Memory is exposed as the "mem" host property, which WRENCH reads as the host's RAM capacity
+void set_host_memory(sg4::Host* host, const std::optional<int>& memory_gb)
+{
+  if (memory_gb)
+    host->set_property("mem", std::to_string(*memory_gb) + "GB");
+}
+
+// Copy an optional object of string key/value pairs onto a netzone
+void set_zone_properties(sg4::NetZone* zone, const json& config)
+{
+  if (!config.contains("properties"))
+    return;
+  const auto& properties = config.at("properties");
+  if (!properties.is_object())
+    throw std::invalid_argument(zone->get_name() + ".properties must be an object of strings");
+  for (const auto& [key, value] : properties.items()) {
+    if (!value.is_string())
+      throw std::invalid_argument(zone->get_name() + ".properties." + key + " must be a string");
+    zone->set_property(key, value.get<std::string>());
+  }
+}
+
 void create_storage_system_zone(sg4::NetZone* parent, const json& storage_config)
 {
   const std::string name = storage_config["name"];
@@ -62,6 +110,7 @@ void create_storage_system_zone(sg4::NetZone* parent, const json& storage_config
   // Create server host
   const std::string server_speed = storage_config["server_speed"];
   auto* server = zone->add_host(server_name, server_speed);
+  set_host_memory(server, get_memory_gb(storage_config, "server_memory_gb", name));
 
   // Create storage
   const std::string storage_type = storage_config["type"];
@@ -97,6 +146,7 @@ void create_cluster_zone(sg4::NetZone* parent, const json& cluster_config)
 
   auto* cluster  = parent->add_netzone_star(name);
   zone_map[name] = cluster;
+  set_zone_properties(cluster, cluster_config);
 
   // Create backbone
   const auto& backbone_cfg       = cluster_config["backbone"];
@@ -107,6 +157,7 @@ void create_cluster_zone(sg4::NetZone* parent, const json& cluster_config)
 
   // Node configuration
   const auto& node_cfg = cluster_config["node"];
+  const auto host_memory_gb = get_memory_gb(node_cfg, "memory_gb", name + ".node");
 
   const std::string host_speed = node_cfg["speed"];
   int host_cores               = node_cfg["cores"];
@@ -136,6 +187,7 @@ void create_cluster_zone(sg4::NetZone* parent, const json& cluster_config)
   for (int i = 0; i < count; i++) {
     std::string hostname = prefix + std::to_string(i) + suffix;
     auto* host           = cluster->add_host(hostname, host_speed)->set_core_count(host_cores);
+    set_host_memory(host, host_memory_gb);
 
     // Create node storage if configured (always OneDisk for node-local storage)
     if (has_storage) {
@@ -181,12 +233,12 @@ void create_routes(sg4::NetZone* datacenter, const json& routes_config)
     const std::string src_name  = route_cfg["src"];
     const std::string dst_name  = route_cfg["dst"];
 
-    auto* src_zone = zone_map[src_name];
-    auto* dst_zone = zone_map[dst_name];
+    auto* src_zone = lookup(zone_map, src_name, "zone");
+    auto* dst_zone = lookup(zone_map, dst_name, "zone");
 
     std::vector<sg4::LinkInRoute> route_links;
     for (const auto& link_name : route_cfg["links"]) {
-      route_links.emplace_back(link_map[link_name.get<std::string>()]);
+      route_links.emplace_back(lookup(link_map, link_name.get<std::string>(), "link"));
     }
 
     datacenter->add_route(src_zone, dst_zone, route_links);
@@ -208,8 +260,8 @@ void create_filesystems(const json& filesystems_config, const json& platform_con
       const std::string storage_system_name = fs_cfg["storage_system"];
       const std::string storage_name        = storage_system_name + "_storage";
 
-      auto* zone = zone_map[storage_system_name];
-      fs->mount_partition(mount_point_pattern, storage_map[storage_name], size);
+      auto* zone = lookup(zone_map, storage_system_name, "storage system");
+      fs->mount_partition(mount_point_pattern, lookup(storage_map, storage_name, "storage"), size);
       sgfs::FileSystem::register_file_system(zone, fs);
 
     } else if (fs_cfg.contains("cluster")) {
@@ -248,10 +300,10 @@ void create_filesystems(const json& filesystems_config, const json& platform_con
           mount_point.replace(pos, 10, hostname);
         }
 
-        fs->mount_partition(mount_point, storage_map[storage_name], size);
+        fs->mount_partition(mount_point, lookup(storage_map, storage_name, "node storage"), size);
       }
 
-      auto* zone = zone_map[cluster_name];
+      auto* zone = lookup(zone_map, cluster_name, "cluster");
       sgfs::FileSystem::register_file_system(zone, fs);
     }
   }
@@ -328,12 +380,12 @@ void load_platform(const sg4::Engine& e)
     for (const auto& route_cfg : config["routes"]) {
       const std::string src_name = route_cfg["src"];
       const std::string dst_name = route_cfg["dst"];
-      auto* src_zone = zone_map[src_name];
-      auto* dst_zone = zone_map[dst_name];
+      auto* src_zone = lookup(zone_map, src_name, "zone");
+      auto* dst_zone = lookup(zone_map, dst_name, "zone");
 
       std::vector<sg4::LinkInRoute> route_links;
       for (const auto& link_name : route_cfg["links"]) {
-        route_links.emplace_back(link_map[link_name.get<std::string>()]);
+        route_links.emplace_back(lookup(link_map, link_name.get<std::string>(), "link"));
       }
 
       e.get_netzone_root()->add_route(src_zone, dst_zone, route_links, true);  // symmetric = true

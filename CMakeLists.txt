@@ -64,6 +64,25 @@ set_tests_properties(cluster25_comparison PROPERTIES
   ENVIRONMENT "PLATFORM_CONFIG=${CMAKE_CURRENT_SOURCE_DIR}/tests/platform_cluster25.json"
 )
 
+# Host memory, cluster properties, and errors on invalid names or metadata
+add_executable(test_metadata tests/metadata_test.cpp)
+target_include_directories(test_metadata PRIVATE ${SimGrid_INCLUDE_DIR})
+target_link_libraries(test_metadata PRIVATE platform SimGrid::SimGrid)
+
+set(METADATA_DIR ${CMAKE_CURRENT_SOURCE_DIR}/tests/metadata)
+add_test(NAME metadata_valid COMMAND test_metadata valid)
+set_tests_properties(metadata_valid PROPERTIES ENVIRONMENT "PLATFORM_CONFIG=${METADATA_DIR}/valid.json")
+foreach(case_and_message
+    "unknown_link|Unknown link: 'big-pfz'"
+    "bad_memory|big.node.memory_gb must be a positive integer"
+    "bad_property|big.properties.site must be a string")
+  string(REPLACE "|" ";" parts "${case_and_message}")
+  list(GET parts 0 case)
+  list(GET parts 1 message)
+  add_test(NAME metadata_${case} COMMAND test_metadata error "${message}")
+  set_tests_properties(metadata_${case} PROPERTIES ENVIRONMENT "PLATFORM_CONFIG=${METADATA_DIR}/${case}.json")
+endforeach()
+
 # Install rules
 install(TARGETS platform LIBRARY DESTINATION lib)
 install(FILES platform_config.json DESTINATION lib)
