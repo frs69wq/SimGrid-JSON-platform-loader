@@ -358,8 +358,9 @@ zone like any other, and traffic leaving the facility crosses the links of those
 }
 ```
 
-Every other zone of the facility must have a route to the gateway zone. This needs a SimGrid that resolves routes
-through a gateway placed in a child zone; SimGrid 4.1.1 crashes on the first route between two such facilities.
+Every other zone of the facility must have a route to the gateway zone. This needs SimGrid master (commit 17c1e51725 or later),
+which resolves routes through a gateway placed in a child zone. With SimGrid 4.1.1, computing the first route between two
+such facilities fails with the assertion `No default gateway has been defined for NetZone ...`.
 
 ### Name checks
 
