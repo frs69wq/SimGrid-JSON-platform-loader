@@ -10,6 +10,7 @@
 #include <limits>
 #include <map>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -325,6 +326,7 @@ void load_platform(const sg4::Engine& e)
     const std::string dc_name    = dc_config["name"];
     sg4::NetZone* datacenter     = e.get_netzone_root()->add_netzone_full(dc_name);
     zone_map[dc_name] = datacenter;
+    const std::string router_name = dc_name + "_router";
 
     // Create storage system zones
     if (dc_config.contains("storage_systems")) {
@@ -345,14 +347,42 @@ void load_platform(const sg4::Engine& e)
       create_inter_zone_links(datacenter, dc_config["links"]);
     }
 
+    // Add the gateway router for inter-facility routing. With "gateway_zone", the router is placed in a child zone
+    // of that name, which the facility's routes reach like any other zone, so that traffic leaving the facility
+    // crosses the links of those routes. Otherwise, the router sits directly in the facility zone.
+    sg4::NetZone* gateway_zone = nullptr;
+    if (dc_config.contains("gateway_zone")) {
+      const std::string gateway_zone_name = dc_config["gateway_zone"];
+      if (zone_map.count(gateway_zone_name))
+        throw std::invalid_argument("Gateway zone name '" + gateway_zone_name + "' is already used");
+      gateway_zone = datacenter->add_netzone_full(gateway_zone_name);
+      gateway_zone->set_gateway(gateway_zone->add_router(router_name));
+      gateway_zone->seal();
+      zone_map[gateway_zone_name] = gateway_zone;
+      datacenter->set_gateway(gateway_zone->get_gateway());
+    } else {
+      datacenter->set_gateway(datacenter->add_router(router_name));
+    }
+
     // Create routes between zones
     if (dc_config.contains("routes")) {
       create_routes(datacenter, dc_config["routes"]);
     }
 
-    // Add gateway router for inter-facility routing
-    const std::string router_name = dc_name + "_router";
-    datacenter->set_gateway(datacenter->add_router(router_name));
+    // Every other zone of the facility needs a route to the gateway zone to reach other facilities
+    if (gateway_zone) {
+      std::set<std::string> connected;
+      for (const auto& route_cfg : dc_config.value("routes", json::array())) {
+        if (route_cfg["dst"] == gateway_zone->get_name())
+          connected.insert(route_cfg["src"].get<std::string>());
+        else if (route_cfg["src"] == gateway_zone->get_name())
+          connected.insert(route_cfg["dst"].get<std::string>());
+      }
+      for (const auto* child : datacenter->get_children())
+        if (child != gateway_zone && !connected.count(child->get_name()))
+          throw std::invalid_argument("Zone '" + child->get_name() + "' of facility '" + dc_name +
+                                      "' has no route to gateway zone '" + gateway_zone->get_name() + "'");
+    }
 
     datacenter->seal();
   }

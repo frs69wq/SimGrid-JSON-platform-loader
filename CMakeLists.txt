@@ -64,23 +64,29 @@ set_tests_properties(cluster25_comparison PROPERTIES
   ENVIRONMENT "PLATFORM_CONFIG=${CMAKE_CURRENT_SOURCE_DIR}/tests/platform_cluster25.json"
 )
 
-# Host memory, cluster properties, and errors on invalid names or metadata
-add_executable(test_metadata tests/metadata_test.cpp)
-target_include_directories(test_metadata PRIVATE ${SimGrid_INCLUDE_DIR})
-target_link_libraries(test_metadata PRIVATE platform SimGrid::SimGrid)
+# Host memory, cluster properties, gateway zones, and errors on invalid configurations
+add_executable(test_loader tests/loader_test.cpp)
+target_include_directories(test_loader PRIVATE ${SimGrid_INCLUDE_DIR})
+target_link_libraries(test_loader PRIVATE platform SimGrid::SimGrid)
 
-set(METADATA_DIR ${CMAKE_CURRENT_SOURCE_DIR}/tests/metadata)
-add_test(NAME metadata_valid COMMAND test_metadata valid)
-set_tests_properties(metadata_valid PROPERTIES ENVIRONMENT "PLATFORM_CONFIG=${METADATA_DIR}/valid.json")
+foreach(check metadata gateway)
+  add_test(NAME ${check}_valid COMMAND test_loader ${check})
+  set_tests_properties(${check}_valid PROPERTIES
+    ENVIRONMENT "PLATFORM_CONFIG=${CMAKE_CURRENT_SOURCE_DIR}/tests/${check}/valid.json")
+endforeach()
+
 foreach(case_and_message
-    "unknown_link|Unknown link: 'big-pfz'"
-    "bad_memory|big.node.memory_gb must be a positive integer"
-    "bad_property|big.properties.site must be a string")
+    "metadata/unknown_link|Unknown link: 'big-pfz'"
+    "metadata/bad_memory|big.node.memory_gb must be a positive integer"
+    "metadata/bad_property|big.properties.site must be a string"
+    "gateway/missing_route|Zone 'B_pfs' of facility 'B' has no route to gateway zone 'B_gw'"
+    "gateway/duplicate_zone|Gateway zone name 'A_compute' is already used")
   string(REPLACE "|" ";" parts "${case_and_message}")
   list(GET parts 0 case)
   list(GET parts 1 message)
-  add_test(NAME metadata_${case} COMMAND test_metadata error "${message}")
-  set_tests_properties(metadata_${case} PROPERTIES ENVIRONMENT "PLATFORM_CONFIG=${METADATA_DIR}/${case}.json")
+  string(REPLACE "/" "_" test_name "${case}")
+  add_test(NAME ${test_name} COMMAND test_loader error "${message}")
+  set_tests_properties(${test_name} PROPERTIES ENVIRONMENT "PLATFORM_CONFIG=${CMAKE_CURRENT_SOURCE_DIR}/tests/${case}.json")
 endforeach()
 
 # Install rules

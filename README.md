@@ -148,6 +148,7 @@ A facility represents a top-level network zone (e.g., a datacenter). Facilities 
 | `clusters` | array | Compute cluster definitions |
 | `links` | array | Inter-zone link definitions |
 | `routes` | array | Route definitions between zones |
+| `gateway_zone` | string | Optional zone holding the facility's gateway router (see [Gateway zones](#gateway-zones)) |
 
 ### Storage Systems
 
@@ -337,6 +338,28 @@ Routes connecting facilities or linking facilities to shared storage:
 ```
 
 The `src` and `dst` fields reference facility names or storage system names. Each facility automatically gets a gateway router to enable inter-facility routing.
+
+### Gateway zones
+
+By default, the gateway router of a facility (`{facility}_router`) sits directly in the facility zone, so traffic
+leaving the facility crosses no link of the facility. With `"gateway_zone": "<name>"`, the router is placed in a
+child zone of that name, as `examples/platforms/g5k.xml` does in SimGrid. The facility's `routes` then reach this
+zone like any other, and traffic leaving the facility crosses the links of those routes:
+
+```json
+{
+  "name": "datacenter1",
+  "gateway_zone": "datacenter1_gateway",
+  "links": [{"name": "dc1-access", "bandwidth": "100Gbps", "latency": "10us"}],
+  "routes": [
+    {"src": "compute_cluster", "dst": "datacenter1_gateway", "links": ["dc1-access"]},
+    {"src": "pfs", "dst": "datacenter1_gateway", "links": ["dc1-access"]}
+  ]
+}
+```
+
+Every other zone of the facility must have a route to the gateway zone. This needs a SimGrid that resolves routes
+through a gateway placed in a child zone; SimGrid 4.1.1 crashes on the first route between two such facilities.
 
 ### Name checks
 
