@@ -1,0 +1,159 @@
+{
+  "facilities": [
+    {
+      "name": "A",
+      "gateway_zone": "A_gw",
+      "storage_systems": [
+        {
+          "name": "A_pfs",
+          "server_speed": "1Gf",
+          "type": "OneDisk",
+          "disk_count": 1,
+          "read_bandwidth": "100MBps",
+          "write_bandwidth": "100MBps"
+        }
+      ],
+      "clusters": [
+        {
+          "name": "A_compute",
+          "prefix": "a-",
+          "suffix": "",
+          "count": 2,
+          "node": {
+            "speed": "1Gf",
+            "cores": 4,
+            "private_link": {
+              "bandwidth": "10Gbps",
+              "latency": "1ms"
+            },
+            "loopback": {
+              "bandwidth": "100Gbps"
+            }
+          },
+          "backbone": {
+            "bandwidth": "100Gbps",
+            "latency": "2ms"
+          }
+        }
+      ],
+      "links": [
+        {
+          "name": "A_compute_pfs",
+          "bandwidth": "10Gbps",
+          "latency": "4ms"
+        },
+        {
+          "name": "A_wan_access",
+          "bandwidth": "10Gbps",
+          "latency": "8ms"
+        }
+      ],
+      "routes": [
+        {
+          "src": "A_compute",
+          "dst": "A_pfs",
+          "links": [
+            "A_compute_pfs"
+          ]
+        },
+        {
+          "src": "A_compute",
+          "dst": "A_gw",
+          "links": [
+            "A_compute_pfs",
+            "A_wan_access"
+          ]
+        },
+        {
+          "src": "A_pfs",
+          "dst": "A_gw",
+          "links": [
+            "A_wan_access"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "B",
+      "gateway_zone": "B_gw",
+      "storage_systems": [
+        {
+          "name": "B_pfs",
+          "server_speed": "1Gf",
+          "type": "OneDisk",
+          "disk_count": 1,
+          "read_bandwidth": "100MBps",
+          "write_bandwidth": "100MBps"
+        }
+      ],
+      "clusters": [
+        {
+          "name": "B_compute",
+          "prefix": "b-",
+          "suffix": "",
+          "count": 2,
+          "node": {
+            "speed": "1Gf",
+            "cores": 4,
+            "private_link": {
+              "bandwidth": "10Gbps",
+              "latency": "1ms"
+            },
+            "loopback": {
+              "bandwidth": "100Gbps"
+            }
+          },
+          "backbone": {
+            "bandwidth": "100Gbps",
+            "latency": "2ms"
+          }
+        }
+      ],
+      "links": [
+        {
+          "name": "B_compute_pfs",
+          "bandwidth": "10Gbps",
+          "latency": "4ms"
+        },
+        {
+          "name": "B_wan_access",
+          "bandwidth": "10Gbps",
+          "latency": "8ms"
+        }
+      ],
+      "routes": [
+        {
+          "src": "B_compute",
+          "dst": "B_pfs",
+          "links": [
+            "B_compute_pfs"
+          ]
+        },
+        {
+          "src": "B_compute",
+          "dst": "B_gw",
+          "links": [
+            "B_compute_pfs",
+            "B_wan_access"
+          ]
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "name": "A_B",
+      "bandwidth": "1Gbps",
+      "latency": "16ms"
+    }
+  ],
+  "routes": [
+    {
+      "src": "A",
+      "dst": "B",
+      "links": [
+        "A_B"
+      ]
+    }
+  ]
+}

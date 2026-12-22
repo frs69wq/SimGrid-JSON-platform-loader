@@ -1,0 +1,110 @@
+{
+  "facilities": [
+    {
+      "name": "site",
+      "storage_systems": [
+        {
+          "name": "pfs",
+          "server_speed": "1Gf",
+          "server_memory_gb": 64,
+          "type": "JBOD",
+          "disk_count": 2,
+          "read_bandwidth": "100MBps",
+          "write_bandwidth": "100MBps"
+        }
+      ],
+      "clusters": [
+        {
+          "name": "big",
+          "prefix": "big-",
+          "suffix": "",
+          "count": 2,
+          "node": {
+            "speed": "1Gf",
+            "cores": 4,
+            "memory_gb": 256,
+            "private_link": {
+              "bandwidth": "10Gbps",
+              "latency": "10us"
+            },
+            "loopback": {
+              "bandwidth": "100Gbps"
+            }
+          },
+          "backbone": {
+            "bandwidth": "100Gbps"
+          },
+          "properties": {
+            "memory_amount_in_gb": "256",
+            "site": "site"
+          }
+        },
+        {
+          "name": "plain",
+          "prefix": "plain-",
+          "suffix": "",
+          "count": 1,
+          "node": {
+            "speed": "1Gf",
+            "cores": 4,
+            "private_link": {
+              "bandwidth": "10Gbps",
+              "latency": "10us"
+            },
+            "loopback": {
+              "bandwidth": "100Gbps"
+            }
+          },
+          "backbone": {
+            "bandwidth": "100Gbps"
+          }
+        }
+      ],
+      "links": [
+        {
+          "name": "big-pfs",
+          "bandwidth": "10Gbps"
+        },
+        {
+          "name": "plain-pfs",
+          "bandwidth": "10Gbps"
+        },
+        {
+          "name": "big-plain",
+          "bandwidth": "10Gbps"
+        }
+      ],
+      "routes": [
+        {
+          "src": "big",
+          "dst": "pfs",
+          "links": [
+            "big-pfz"
+          ]
+        },
+        {
+          "src": "plain",
+          "dst": "pfs",
+          "links": [
+            "plain-pfs"
+          ]
+        },
+        {
+          "src": "big",
+          "dst": "plain",
+          "links": [
+            "big-plain"
+          ]
+        }
+      ]
+    }
+  ],
+  "filesystems": [
+    {
+      "name": "pfs_fs",
+      "storage_system": "pfs",
+      "mount_point": "/pfs/",
+      "size": "1TB"
+    }
+  ]
+}
