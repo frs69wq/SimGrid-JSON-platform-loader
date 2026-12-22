@@ -25,12 +25,18 @@ jobs:
             libboost-all-dev \
             nlohmann-json3-dev
 
+      - name: Get upstream SimGrid and FSMod commits
+        id: upstream
+        run: |
+          echo "simgrid=$(git ls-remote https://framagit.org/simgrid/simgrid.git HEAD | cut -f1)" >> "$GITHUB_OUTPUT"
+          echo "fsmod=$(git ls-remote https://github.com/simgrid/file-system-module.git HEAD | cut -f1)" >> "$GITHUB_OUTPUT"
+
       - name: Cache SimGrid
         uses: actions/cache@v4
         id: cache-simgrid
         with:
           path: /opt/simgrid
-          key: ${{ runner.os }}-simgrid-v1
+          key: ${{ runner.os }}-simgrid-${{ steps.upstream.outputs.simgrid }}
 
       - name: Install SimGrid
         if: steps.cache-simgrid.outputs.cache-hit != 'true'
@@ -46,7 +52,7 @@ jobs:
         id: cache-fsmod
         with:
           path: /opt/fsmod
-          key: ${{ runner.os }}-fsmod-v1
+          key: ${{ runner.os }}-fsmod-${{ steps.upstream.outputs.simgrid }}-${{ steps.upstream.outputs.fsmod }}
 
       - name: Install FSMod
         if: steps.cache-fsmod.outputs.cache-hit != 'true'
